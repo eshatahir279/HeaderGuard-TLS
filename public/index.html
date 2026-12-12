@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HeaderGuard-TLS · Read the handshake. Grade the headers.</title>
+<meta name="claude:search" content="HeaderGuard-TLS is a website for auditing HTTP security headers and TLS. A hero shows a live TLS handshake trace, a command bar takes a URL or raw headers, and a poster-style report gives a letter grade, score and CWE-tagged findings with copyable fixes for HSTS, CSP, CORS and cookies. Dark obsidian look.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@500;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{--bg:#090d16;--s1:#0f172a;--line:#1e293b;--line2:#2f3f5c;--tx:#e6ebf4;--mut:#8493ab;--mint:#34d399;--amb:#fbbf24;--red:#f87171;--low:#94a3b8;
+--d:'Syne',system-ui,sans-serif;--m:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:dark}
+html{scroll-behavior:smooth;scroll-padding-top:calc(60px + env(safe-area-inset-top,0px))}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.65 var(--m);overflow-x:hidden}
+button,select,textarea,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+a{color:inherit}
+.w{max-width:1200px;margin:0 auto;padding:0 24px}
+nav{position:sticky;top:env(safe-area-inset-top,0px);z-index:10;background:rgba(9,13,22,.88);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+nav .w{display:flex;align-items:center;gap:28px;height:56px}
+.logo{font-family:var(--d);font-weight:800;font-size:18px;text-decoration:none;letter-spacing:-.01em}.logo i{font-style:normal;color:var(--mint)}
+nav a.l{color:var(--mut);text-decoration:none;font-size:13px}nav a.l:hover{color:var(--tx)}
+.eng{margin-left:auto;font-size:12px;color:var(--mut);display:flex;gap:8px;align-items:center;white-space:nowrap}
+.eng i{width:7px;height:7px;border-radius:50%;background:var(--mut)}
+.eng.live i{background:var(--mint)}.eng.fb i{background:var(--amb)}.eng.run i{background:var(--mint);animation:bl .6s steps(2) infinite}
+@keyframes bl{50%{opacity:.2}}
+/* hero */
+.hero{border-bottom:1px solid var(--line);background:radial-gradient(900px 420px at 85% 0,#0f1d33 0,transparent 70%)}
+.hero .w{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:48px;padding-top:72px;padding-bottom:64px;align-items:start}
+h1{font-family:var(--d);font-weight:800;font-size:clamp(40px,6.2vw,84px);line-height:.98;letter-spacing:-.035em;margin:0 0 22px}
+h1 span{color:var(--mut)}
+.lede{max-width:52ch;color:var(--mut);margin:0 0 32px}
+.cmd{display:grid;grid-template-columns:auto minmax(0,1fr) auto;border:1px solid var(--line2);background:var(--s1);border-radius:4px}
+.cmd>*{border:0;background:none}
+.cmd .p{padding:12px 0 12px 14px;color:var(--mint)}
+.cmd input{padding:12px;min-width:0;outline:0}
+.cmd button{background:var(--mint);color:#04130c;font-weight:500;padding:0 22px;cursor:pointer;border-radius:0 3px 3px 0}
+.cmd button:hover{background:#6ee7b7}.cmd button[disabled]{opacity:.6}
+.cmd:focus-within{border-color:var(--mint)}
+.opts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center;color:var(--mut);font-size:12px}
+.opts button{background:none;border:1px solid var(--line2);padding:4px 10px;cursor:pointer;color:var(--mut);border-radius:3px}
+.opts button:hover{color:var(--tx);border-color:var(--mut)}.opts button[aria-pressed=true]{color:var(--mint);border-color:var(--mint)}
+details{margin-top:16px}summary{cursor:pointer;color:var(--mut);font-size:12px}summary:hover{color:var(--tx)}
+textarea{width:100%;height:210px;margin-top:10px;background:var(--s1);border:1px solid var(--line2);border-radius:4px;padding:12px;font:12px/1.6 var(--m);resize:vertical;white-space:pre;overflow:auto}
+textarea:focus{border-color:var(--mint);outline:0}
+.fine{font-size:12px;color:var(--mut);margin:10px 0 0;max-width:56ch}
+/* trace */
+.trace{border:1px solid var(--line);background:rgba(9,13,22,.7);border-radius:4px;font-size:12.5px;min-height:340px}
+.trace header{display:flex;justify-content:space-between;padding:9px 14px;border-bottom:1px solid var(--line);color:var(--mut);font-size:11.5px}
+.trace ol{list-style:none;margin:0;padding:12px 14px}
+.trace li{opacity:0;transform:translateY(4px);animation:in .3s forwards;white-space:pre-wrap;word-break:break-word;padding:1px 0}
+@keyframes in{to{opacity:1;transform:none}}
+.t-out{color:var(--mut)}.t-in{color:var(--tx)}.t-CRITICAL,.t-HIGH{color:var(--red)}.t-MEDIUM{color:var(--amb)}.t-LOW{color:var(--low)}.t-ok{color:var(--mint)}
+.cur{display:inline-block;width:8px;height:14px;background:var(--mint);vertical-align:-2px;animation:bl 1s steps(2) infinite}
+/* report */
+.rep{border-bottom:1px solid var(--line);padding:72px 0}
+.rep h2,.rules h2{font-family:var(--d);font-size:clamp(26px,3.2vw,40px);letter-spacing:-.02em;margin:0 0 6px;font-weight:700}
+.sub{color:var(--mut);margin:0 0 40px}
+.poster{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:48px;align-items:end;padding-bottom:44px;border-bottom:1px solid var(--line)}
+.grade{font-family:var(--d);font-weight:800;font-size:clamp(150px,24vw,300px);line-height:.8;letter-spacing:-.06em;margin:0}
+.scoreline{display:flex;align-items:baseline;gap:12px;margin-top:20px}
+.scoreline b{font-size:34px;font-weight:500}.scoreline span{color:var(--mut)}
+.verdict{margin:6px 0 0;color:var(--mut);max-width:40ch}
+.tape{height:3px;background:var(--line);margin-top:18px;position:relative}.tape i{position:absolute;left:0;top:0;bottom:0}
+.led{display:grid;gap:14px}
+.led div{display:grid;grid-template-columns:90px 44px minmax(0,1fr);gap:12px;align-items:center;font-size:12.5px}
+.led b{font-size:22px;font-weight:500;text-align:right}.led u{display:block;height:2px;background:var(--line);text-decoration:none}.led u i{display:block;height:100%}
+.path{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:0;border-bottom:1px solid var(--line)}
+.path div{padding:22px 18px 22px 0;position:relative}.path div+div{padding-left:22px;border-left:1px solid var(--line)}
+.path small{display:block;color:var(--mut);font-size:11.5px;margin-bottom:6px}.path span{word-break:break-word}
+.path i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px}
+.bar{display:flex;flex-wrap:wrap;gap:10px 24px;padding:26px 0 8px;align-items:center}
+.bar button{background:none;border:0;border-bottom:1px solid transparent;color:var(--mut);cursor:pointer;padding:4px 0}
+.bar button:hover{color:var(--tx)}.bar button[aria-pressed=true]{color:var(--tx);border-color:var(--mint)}
+.bar em{font-style:normal;margin-left:6px;color:var(--mut);font-size:11px}
+.it{border-bottom:1px solid var(--line)}
+.hd{display:grid;grid-template-columns:4px 52px minmax(0,1fr) 84px 80px;gap:0 16px;align-items:center;width:100%;background:none;border:0;text-align:left;cursor:pointer;padding:0;min-height:56px}
+.hd:hover{background:#0d1526}
+.hd .k{align-self:stretch;background:currentColor}.hd .id{color:var(--mut);font-size:12px}.hd .rl{padding:12px 0;word-break:break-word}
+.hd .cw{font-size:12px;color:var(--mut)}.hd .sv{font-size:11px;font-weight:500;text-align:right;padding-right:6px}
+.c-CRITICAL,.c-HIGH{color:var(--red)}.c-MEDIUM{color:var(--amb)}.c-LOW{color:var(--low)}
+.hd .rl,.hd .id{color:var(--tx)}.hd .id{color:var(--mut)}
+.bd{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:32px;padding:6px 0 28px 72px}
+.bd p{margin:0;color:var(--mut)}.bd p b{display:block;color:var(--tx);font-weight:500;margin-bottom:4px}
+.code{position:relative;border:1px solid var(--line2);border-left:2px solid var(--mint);background:var(--s1)}
+.code pre{margin:0;padding:12px 70px 12px 14px;font-size:12px;white-space:pre-wrap;word-break:break-word}
+.cp{position:absolute;top:8px;right:8px;background:var(--bg);border:1px solid var(--line2);font-size:11px;padding:2px 8px;cursor:pointer;border-radius:3px}
+.cp:hover{border-color:var(--mint)}.cp.ok{color:var(--mint);border-color:var(--mint)}
+.none{padding:30px 0;color:var(--mint)}
+/* rules */
+.rules{padding:72px 0 40px}
+.rr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;gap:24px;padding:22px 0;border-top:1px solid var(--line);align-items:baseline}
+.rr:last-child{border-bottom:1px solid var(--line)}.rr:hover{background:#0d1526}
+.rr h3{font-family:var(--d);font-size:24px;margin:0;font-weight:700;letter-spacing:-.01em}.rr p{margin:0;color:var(--mut)}.rr code{color:var(--amb);font-size:12px;text-align:right}
+.pb{margin-top:10px;background:none;border:1px solid var(--line2);padding:5px 12px;cursor:pointer;color:var(--mut);border-radius:3px}.pb:hover{color:var(--tx);border-color:var(--mint)}
+footer{border-top:1px solid var(--line);padding:28px 0 40px;color:var(--mut);font-size:12px}
+footer .w{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
+@media(max-width:860px){.hero .w,.poster,.bd{grid-template-columns:1fr}.hero .w{gap:36px;padding-top:44px}.bd{padding-left:20px;gap:18px}.path{grid-template-columns:1fr 1fr}.path div:nth-child(3){border-left:0;padding-left:0}.path div:nth-child(n+3){border-top:1px solid var(--line)}.hd{grid-template-columns:4px minmax(0,1fr) 70px;gap:0 12px}.hd .id,.hd .cw{display:none}.rr{grid-template-columns:1fr;gap:6px}.rr code{text-align:left}nav a.l{display:none}.cmd{grid-template-columns:auto minmax(0,1fr)}.cmd button{grid-column:1/3;padding:12px;border-radius:0 0 3px 3px}.rep,.rules{padding-top:48px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;scroll-behavior:auto!important}.trace li{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<nav><div class="w"><a class="logo" href="#top">Header<i>Guard</i>-TLS</a><a class="l" href="#report">Report</a><a class="l" href="#rules">Rules</a>
+<div class="eng" id="eng"><i></i><span id="engt">engine idle</span></div></div></nav>
+
+<header class="hero" id="top"><div class="w">
+  <div>
+    <h1>Read the handshake.<br><span>Grade the headers.</span></h1>
+    <p class="lede">Every response tells a stranger what your server will allow. Paste a URL or the raw headers and HeaderGuard-TLS grades the TLS session, HSTS, CSP, CORS and cookies the way an attacker would read them.</p>
+    <div class="cmd" role="search"><span class="p">$</span><input id="url" aria-label="Target URL" value="https://shop.example.com/" spellcheck="false"><button id="run">Run audit</button></div>
+    <div class="opts" id="pre"><span>Preset</span><button data-p="hard" aria-pressed="true">Hardened</button><button data-p="weak" aria-pressed="false">Weak</button><button data-p="mixed" aria-pressed="false">Partial</button></div>
+    <details><summary>Edit raw response headers</summary><textarea id="raw" aria-label="Raw response headers" spellcheck="false"></textarea><button class="pb" id="rp">Audit pasted headers</button>
+    <p class="fine">Run audit fetches the URL through this site’s /api/audit backend and fills in the live headers and TLS details. Audit pasted headers scores only the text above. Only audit sites you own or have permission to test.</p></details>
+  </div>
+  <div class="trace" aria-live="polite"><header><span id="th">session</span><span>TLS · HTTP</span></header><ol id="tr"></ol></div>
+</div></header>
+
+<section class="rep" id="report"><div class="w">
+  <h2>Report</h2><p class="sub" id="rsub">–</p>
+  <div class="poster"><div><p class="grade" id="grade">–</p></div>
+    <div><div class="scoreline"><b id="score">--</b><span>/ 100 posture score</span></div><div class="tape"><i id="tp"></i></div><p class="verdict" id="vd"></p><div class="led" id="led" style="margin-top:28px"></div></div></div>
+  <div class="path" id="path"></div>
+  <div class="bar" id="fb" role="group" aria-label="Severity filter"></div>
+  <div id="list"></div>
+</div></section>
+
+<section class="rules" id="rules"><div class="w">
+  <h2>What gets checked</h2><p class="sub">Every finding maps to a weakness ID, so it can go straight into a ticket.</p>
+  <div class="rr"><h3>Transport</h3><p>Cleartext HTTP, deprecated protocol versions and weak cipher suites.</p><code>CWE-319 · CWE-327</code></div>
+  <div class="rr"><h3>HSTS</h3><p>Missing header, short max-age, subdomain coverage.</p><code>CWE-319</code></div>
+  <div class="rr"><h3>CSP</h3><p>Missing policy, unsafe-inline, wildcard sources, framing rules.</p><code>CWE-693 · CWE-79 · CWE-1021</code></div>
+  <div class="rr"><h3>CORS</h3><p>Wildcard or null origins, especially combined with credentials.</p><code>CWE-942</code></div>
+  <div class="rr"><h3>Cookies</h3><p>Secure, HttpOnly and SameSite attributes on every Set-Cookie.</p><code>CWE-614 · CWE-1004 · CWE-1275</code></div>
+  <div class="rr"><h3>Hygiene</h3><p>Banner leaks, MIME sniffing, referrer and permissions policy, legacy filters.</p><code>CWE-200 · CWE-644 · CWE-693</code></div>
+</div></section>
+<footer><div class="w"><span>HeaderGuard-TLS</span><span>Live audit via POST /api/audit, with a deterministic local evaluator as fallback.</span></div></footer>
+<script>
+const $=s=>document.querySelector(s);
+const SEV=['CRITICAL','HIGH','MEDIUM','LOW'];
+const P={
+hard:`HTTP/2 200
+X-TLS-Version: TLSv1.3
+X-TLS-Cipher: TLS_AES_256_GCM_SHA384
+Content-Type: text/html; charset=utf-8
+Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
+Content-Security-Policy: default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
+X-Content-Type-Options: nosniff
+Referrer-Policy: strict-origin-when-cross-origin
+Permissions-Policy: camera=(), microphone=(), geolocation=()
+Access-Control-Allow-Origin: https://app.example.com
+Vary: Origin
+Set-Cookie: sid=9f2c; Path=/; Secure; HttpOnly; SameSite=Strict`,
+weak:`HTTP/1.1 200 OK
+X-TLS-Version: TLSv1.1
+X-TLS-Cipher: ECDHE-RSA-DES-CBC3-SHA
+Server: Apache/2.2.15 (CentOS)
+X-Powered-By: PHP/5.4.16
+Content-Type: text/html
+X-XSS-Protection: 1
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Credentials: true
+Set-Cookie: sid=abc123; Path=/
+Set-Cookie: pref=dark; Path=/; SameSite=None`,
+mixed:`HTTP/2 200
+X-TLS-Version: TLSv1.2
+X-TLS-Cipher: ECDHE-RSA-AES128-GCM-SHA256
+Server: nginx/1.18.0
+Content-Type: text/html; charset=utf-8
+Strict-Transport-Security: max-age=86400
+Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https:; img-src *
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+Access-Control-Allow-Origin: *
+Set-Cookie: sid=77aa; Path=/; Secure; HttpOnly`};
+const state={res:null,filter:'ALL',sel:0,preset:'hard'};
+
+/* ---------- deterministic client-side evaluator ---------- */
+function parseHeaders(raw){
+  const h={};
+  raw.split(/\r?\n/).forEach(l=>{const i=l.indexOf(':');if(i<1||/^HTTP\//i.test(l))return;
+    const k=l.slice(0,i).trim().toLowerCase(),v=l.slice(i+1).trim();(h[k]=h[k]||[]).push(v);});
+  return h;
+}
+function evaluate(target,raw){
+  const h=parseHeaders(raw),F=[],g=k=>(h[k]||[])[0];
+  const add=(sev,rule,cwe,impact,fix)=>F.push({sev,rule,cwe,impact,fix});
+  const https=/^https:/i.test(target.trim());const http=/^http:/i.test(target.trim());
+  const tv=g('x-tls-version')||(https?'TLSv1.3 (assumed)':'none'),tc=g('x-tls-cipher')||'';
+  let ts='ok',tn='Modern protocol';
+  if(http){ts='bad';tn='Cleartext transport';
+    add('CRITICAL','TLS: transport','CWE-319','The target is served over plain HTTP, so credentials, cookies and content travel unencrypted and can be read or modified in transit.','# nginx\nserver { listen 80; return 301 https://$host$request_uri; }\nserver { listen 443 ssl http2; ssl_protocols TLSv1.2 TLSv1.3; }');}
+  else if(/ssl|tlsv?1\.0|tlsv?1\.1|tls 1\.[01]/i.test(tv)){ts='bad';tn='Deprecated protocol';
+    add('HIGH','TLS: protocol version','CWE-327','TLS 1.0 and 1.1 are deprecated and exposed to downgrade and padding attacks (BEAST, POODLE variants).','# nginx\nssl_protocols TLSv1.2 TLSv1.3;');}
+  else if(/1\.2/.test(tv)){ts='warn';tn='Acceptable, prefer TLS 1.3';}
+  if(tc&&/RC4|3DES|DES-CBC|NULL|EXPORT|MD5|anon/i.test(tc)){ts='bad';
+    add('HIGH','TLS: cipher suite','CWE-327','The negotiated cipher ('+tc+') is cryptographically weak and can be broken or its traffic decrypted with realistic effort.','# nginx\nssl_ciphers ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-RSA-CHACHA20-POLY1305;\nssl_prefer_server_ciphers on;');}
+  const ct=g('x-tls-cert-trusted');
+  if(ct&&/^false/i.test(ct)){ts='bad';tn='Certificate not trusted';add('HIGH','TLS: certificate trust','CWE-295','The certificate failed validation '+ct.replace(/^false\s*/,'')+', so clients cannot verify they are talking to the real server.','# serve a certificate from a public CA with the full chain\nssl_certificate fullchain.pem;\nssl_certificate_key privkey.pem;');}
+  // HSTS
+  const hs=g('strict-transport-security');
+  if(!hs)add('HIGH','Strict-Transport-Security','CWE-319','Without HSTS browsers will accept an initial HTTP request, leaving users open to SSL stripping on hostile networks.','Strict-Transport-Security: max-age=63072000; includeSubDomains; preload');
+  else{const m=+((hs.match(/max-age=(\d+)/i)||[])[1]||0);
+    if(m<15552000)add('MEDIUM','Strict-Transport-Security: max-age','CWE-319','The HSTS lifetime ('+m+'s) is too short to protect returning visitors; the recommended minimum is six months.','Strict-Transport-Security: max-age=63072000; includeSubDomains; preload');
+    if(!/includesubdomains/i.test(hs))add('LOW','Strict-Transport-Security: includeSubDomains','CWE-319','Subdomains are not covered, so a cookie scoped to the parent domain can still be intercepted over HTTP.','Strict-Transport-Security: max-age=63072000; includeSubDomains; preload');}
+  // CSP
+  const csp=g('content-security-policy');
+  if(!csp)add('HIGH','Content-Security-Policy','CWE-693','No CSP is set, so injected script runs with full page privileges and nothing limits where data can be sent.',"Content-Security-Policy: default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'");
+  else{
+    if(/'unsafe-inline'|'unsafe-eval'/i.test(csp))add('HIGH','Content-Security-Policy: unsafe directives','CWE-79','unsafe-inline or unsafe-eval cancels the main XSS protection a CSP provides, since injected inline script is still allowed.',"# replace inline allowances with nonces\nContent-Security-Policy: script-src 'self' 'nonce-{RANDOM_PER_REQUEST}' 'strict-dynamic'; object-src 'none'; base-uri 'self'");
+    if(/(^|[\s;])\*([\s;]|$)/.test(csp))add('MEDIUM','Content-Security-Policy: wildcard source','CWE-693','A bare * source allows content to load from any origin, which defeats allow-listing for that resource type.',"# list the exact origins you use\nimg-src 'self' https://cdn.example.com");
+    if(!/frame-ancestors/i.test(csp)&&!g('x-frame-options'))add('MEDIUM','Content-Security-Policy: frame-ancestors','CWE-1021','The page can be embedded by any site, which enables clickjacking against logged-in users.',"Content-Security-Policy: frame-ancestors 'none'");
+    if(!/object-src/i.test(csp)&&!/default-src\s+'none'/i.test(csp))add('LOW','Content-Security-Policy: object-src','CWE-693','Plugin content is not explicitly blocked, leaving legacy embed vectors open.',"Content-Security-Policy: object-src 'none'");}
+  if(!csp&&!g('x-frame-options'))add('MEDIUM','X-Frame-Options','CWE-1021','No framing restriction exists, so the page can be overlaid in a hidden frame to trick clicks.','X-Frame-Options: DENY');
+  // CORS
+  const ao=g('access-control-allow-origin'),ac=/true/i.test(g('access-control-allow-credentials')||'');
+  if(ao==='*'&&ac)add('CRITICAL','Access-Control-Allow-Origin + Credentials','CWE-942','Any origin is allowed together with credentials, so a malicious site can read authenticated responses on behalf of a visitor.','# allow-list exact origins and vary on Origin\nAccess-Control-Allow-Origin: https://app.example.com\nAccess-Control-Allow-Credentials: true\nVary: Origin');
+  else if(ao==='*')add('MEDIUM','Access-Control-Allow-Origin','CWE-942','A wildcard origin lets every website read this response. Acceptable only for fully public data.','Access-Control-Allow-Origin: https://app.example.com\nVary: Origin');
+  else if(ao&&ao.toLowerCase()==='null')add('HIGH','Access-Control-Allow-Origin: null','CWE-942','The null origin can be produced by sandboxed iframes and local files, so it gives attackers a trusted-looking origin.','Access-Control-Allow-Origin: https://app.example.com\nVary: Origin');
+  // cookies
+  (h['set-cookie']||[]).forEach(c=>{const n=c.split('=')[0].trim();
+    if(!/;\s*secure/i.test(c))add('HIGH','Set-Cookie ('+n+'): Secure','CWE-614','The cookie can be sent over unencrypted connections and captured by a network observer.','Set-Cookie: '+n+'=…; Path=/; Secure; HttpOnly; SameSite=Lax');
+    if(!/;\s*httponly/i.test(c))add('MEDIUM','Set-Cookie ('+n+'): HttpOnly','CWE-1004','Script on the page can read the cookie, so any XSS flaw leads directly to session theft.','Set-Cookie: '+n+'=…; Path=/; Secure; HttpOnly; SameSite=Lax');
+    if(!/;\s*samesite/i.test(c))add('MEDIUM','Set-Cookie ('+n+'): SameSite','CWE-1275','Without SameSite the cookie is attached to cross-site requests, which supports CSRF attacks.','Set-Cookie: '+n+'=…; Path=/; Secure; HttpOnly; SameSite=Lax');
+    else if(/samesite=none/i.test(c)&&!/;\s*secure/i.test(c))add('HIGH','Set-Cookie ('+n+'): SameSite=None','CWE-614','SameSite=None without Secure is rejected by modern browsers and exposes the cookie cross-site.','Set-Cookie: '+n+'=…; Path=/; Secure; SameSite=None');});
+  // misc
+  if(!/nosniff/i.test(g('x-content-type-options')||''))add('LOW','X-Content-Type-Options','CWE-693','Browsers may sniff a response into an executable type, turning an uploaded file into script.','X-Content-Type-Options: nosniff');
+  if(!g('referrer-policy'))add('LOW','Referrer-Policy','CWE-200','Full URLs, including tokens in query strings, may leak to third parties through the Referer header.','Referrer-Policy: strict-origin-when-cross-origin');
+  if(!g('permissions-policy'))add('LOW','Permissions-Policy','CWE-693','Powerful browser features such as camera and geolocation are not restricted for the page or embedded frames.','Permissions-Policy: camera=(), microphone=(), geolocation=()');
+  const sv=g('server'),xp=g('x-powered-by');
+  if(sv&&/\d/.test(sv))add('LOW','Server','CWE-200','The server banner ('+sv+') reveals the exact software version, which makes targeted exploit lookup easy.','# nginx\nserver_tokens off;\n# Apache\nServerTokens Prod');
+  if(xp)add('LOW','X-Powered-By','CWE-200','The framework header ('+xp+') reveals your stack to scanners.','# remove the header at the proxy\nproxy_hide_header X-Powered-By;');
+  const xx=g('x-xss-protection');
+  if(xx&&/^1(?!.*mode=block)/.test(xx))add('LOW','X-XSS-Protection','CWE-644','The legacy filter in rewrite mode can itself be abused to alter page scripts. Disable it and rely on CSP.','X-XSS-Protection: 0');
+  if(/text\/html/i.test(g('content-type')||'')&&!/charset/i.test(g('content-type')))add('LOW','Content-Type: charset','CWE-644','A missing charset lets browsers guess the encoding, which can enable encoding-based script injection.','Content-Type: text/html; charset=utf-8');
+  const w={CRITICAL:25,HIGH:12,MEDIUM:6,LOW:2};
+  let score=Math.max(0,100-F.reduce((a,f)=>a+w[f.sev],0));
+  F.sort((a,b)=>SEV.indexOf(a.sev)-SEV.indexOf(b.sev));
+  return {score,grade:gradeOf(score,F),tls:{version:tv,cipher:tc||'not reported',status:ts,note:tn},findings:F};
+}
+function gradeOf(s,F){let g=s>=97?'A+':s>=90?'A':s>=80?'B':s>=70?'C':s>=55?'D':'F';
+  if(F.some(f=>f.sev==='CRITICAL')&&['A+','A','B','C'].includes(g))g='D';return g;}
+
+/* ---------- live / fallback ---------- */
+async function audit(target,raw,live){
+  if(!live)return {res:evaluate(target,raw),mode:'pasted',why:'pasted'};
+  const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),15000);
+  try{
+    const r=await fetch('/api/audit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target}),signal:ctl.signal});
+    const d=await r.json().catch(()=>null);
+    if(d&&d.error)return {mode:'err',why:d.error};
+    if(!r.ok||!d||typeof d.rawHeaders!=='string')throw new Error(r.ok?'unexpected response':'HTTP '+r.status);
+    return {res:evaluate(d.finalUrl||target,d.rawHeaders),mode:'live',why:'HTTP '+d.status+' · '+(d.finalUrl||target).replace(/^https?:\/\//,'').slice(0,40),raw:d.rawHeaders};
+  }catch(e){
+    return {res:evaluate(target,raw),mode:'fb',why:e.name==='AbortError'?'timeout':String(e.message||e)};
+  }finally{clearTimeout(t);}
+}
+
+/* ---------- render ---------- */
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const SC={CRITICAL:'#f87171',HIGH:'#f8a0a0',MEDIUM:'#fbbf24',LOW:'#94a3b8'};
+const gcol=g=>g[0]==='A'?'#34d399':g==='B'||g==='C'?'#fbbf24':'#f87171';
+const VD={'A+':'Hardened. Nothing an attacker can use from the headers alone.','A':'Strong posture with minor polish left.','B':'Solid base, a few gaps worth closing this sprint.','C':'Several controls are missing or loose.','D':'Weak posture. Fix the highest severity items first.','F':'Exposed. Treat the critical findings as incidents.'};
+state.open=0;
+const host=()=>$('#url').value.replace(/^https?:\/\//,'').replace(/\/.*$/,'')||'target';
+function trace(r){
+  const t=r.tls,L=[['out','connect '+host()+':443'],['out','ClientHello  versions=TLS1.3,TLS1.2'],['in','ServerHello  version='+t.version],['in','Cipher        '+t.cipher],['in','Headers       parsed, '+r.findings.length+' finding'+(r.findings.length===1?'':'s')]];
+  r.findings.slice(0,5).forEach(f=>L.push([f.sev,'! '+f.sev.padEnd(8)+' '+f.rule+'  '+f.cwe]));
+  L.push(['ok','= grade '+r.grade+'  score '+r.score]);
+  $('#th').textContent=host();
+  $('#tr').innerHTML=L.map((l,i)=>`<li class="t-${l[0]}" style="animation-delay:${i*170}ms">${l[0]==='out'?'&gt; ':l[0]==='in'?'&lt; ':''}${esc(l[1])}</li>`).join('')+`<li style="animation-delay:${L.length*170}ms"><span class="cur"></span></li>`;
+}
+function render(){
+  const r=state.res;if(!r)return;const col=gcol(r.grade);
+  trace(r);
+  $('#rsub').textContent='Audit of '+host()+' · '+r.findings.length+' finding'+(r.findings.length===1?'':'s');
+  const g=$('#grade');g.textContent=r.grade;g.style.color=col;$('#score').textContent=r.score;$('#score').style.color=col;
+  $('#tp').style.cssText=`width:${r.score}%;background:${col}`;$('#vd').textContent=VD[r.grade]||'';
+  const n={};SEV.forEach(s=>n[s]=r.findings.filter(f=>f.sev===s).length);const mx=Math.max(1,...Object.values(n));
+  $('#led').innerHTML=SEV.map(s=>`<div><span style="color:${SC[s]}">${s}</span><b>${n[s]}</b><u><i style="width:${n[s]/mx*100}%;background:${SC[s]}"></i></u></div>`).join('');
+  const t=r.tls,tc={ok:'#34d399',warn:'#fbbf24',bad:'#f87171'}[t.status]||'#8493ab';
+  $('#path').innerHTML=[['Client','Browser, TLS 1.2 or newer','#8493ab'],['Protocol',t.version,tc],['Cipher',t.cipher,tc],['Verdict',t.note||t.status,tc]].map(x=>`<div><small>${x[0]}</small><span><i style="background:${x[2]}"></i>${esc(x[1])}</span></div>`).join('');
+  $('#fb').innerHTML=['ALL',...SEV].map(s=>`<button data-f="${s}" aria-pressed="${state.filter===s}">${s}<em>${s==='ALL'?r.findings.length:n[s]}</em></button>`).join('');
+  const v=r.findings.filter(f=>state.filter==='ALL'||f.sev===state.filter);
+  $('#list').innerHTML=v.length?v.map((f,i)=>`<div class="it"><button class="hd c-${f.sev}" data-i="${i}" aria-expanded="${i===state.open}"><span class="k"></span><span class="id">F-${String(r.findings.indexOf(f)+1).padStart(2,'0')}</span><span class="rl">${esc(f.rule)}</span><span class="cw">${esc(f.cwe)}</span><span class="sv">${f.sev}</span></button><div class="bd" ${i===state.open?'':'hidden'}><p><b>Impact</b>${esc(f.impact)}</p><div><div class="code"><button class="cp">Copy</button><pre>${esc(f.fix)}</pre></div></div></div></div>`).join(''):`<div class="none">${r.findings.length?'No findings at this severity.':'No findings. Every evaluated rule passed.'}</div>`;
+}
+async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(e){const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;opacity:0';document.body.appendChild(a);a.select();let ok=false;try{ok=document.execCommand('copy')}catch(_){}a.remove();return ok}}
+document.addEventListener('click',async e=>{
+  const T=e.target;let b;
+  if(b=T.closest('[data-f]')){state.filter=b.dataset.f;state.open=0;render();return}
+  if(b=T.closest('.hd')){const i=+b.dataset.i;state.open=state.open===i?-1:i;render();return}
+  if(b=T.closest('[data-p]')){document.querySelectorAll('[data-p]').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#raw').value=P[b.dataset.p];run(false);return}
+  if(T.classList.contains('cp')){const ok=await copyText(T.nextElementSibling.textContent);T.textContent=ok?'Copied':'Failed';T.classList.toggle('ok',ok);setTimeout(()=>{T.textContent='Copy';T.classList.remove('ok')},1400)}
+});
+$('#raw').addEventListener('input',()=>document.querySelectorAll('[data-p]').forEach(x=>x.setAttribute('aria-pressed','false')));
+$('#url').addEventListener('keydown',e=>{if(e.key==='Enter')run(true)});
+let first=true;
+async function run(live){
+  const b=$('#run'),en=$('#eng');b.disabled=true;en.className='eng run';$('#engt').textContent=live?'fetching '+host()+'…':'evaluating…';
+  const out=await audit($('#url').value,$('#raw').value,live);
+  b.disabled=false;
+  if(out.mode==='err'){en.className='eng fb';$('#engt').textContent='server: '+out.why;return}
+  if(out.raw){$('#raw').value=out.raw;document.querySelectorAll('[data-p]').forEach(x=>x.setAttribute('aria-pressed','false'))}
+  state.res=out.res;state.filter='ALL';state.open=0;
+  en.className='eng '+(out.mode==='live'?'live':'fb');
+  $('#engt').textContent=out.mode==='live'?'live · '+out.why:out.mode==='pasted'?'pasted headers · local evaluator':'fallback · /api/audit unreachable ('+out.why+')';
+  render();
+  if(!first)document.getElementById('report').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});first=false;
+}
+$('#run').addEventListener('click',()=>run(true));
+$('#rp').addEventListener('click',()=>run(false));
+$('#raw').value=P.hard;run(false);
+</script>
+</body>
+</html>
