@@ -65,16 +65,6 @@ ALLOW_PRIVATE=1 node server.js        # macOS / Linux
 $env:ALLOW_PRIVATE=1; node server.js  # Windows PowerShell
 ```
 
-## Deploy to Vercel
-
-1. Push this repository to GitHub.
-2. In Vercel choose **Add New Project** and import the repository.
-3. Leave the build command and environment variables empty, then deploy.
-4. Do **not** set `ALLOW_PRIVATE`.
-5. Recommended: add a Firewall rate-limit rule for `/api/audit` (for example 20 requests per minute per IP). The built-in limiter is in-memory per serverless instance and therefore best-effort.
-
-`public/` is served statically and `api/audit.js` runs as a serverless function.
-
 ## API
 
 ### `POST /api/audit`
