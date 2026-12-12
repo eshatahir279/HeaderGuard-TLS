@@ -8,11 +8,7 @@ A zero-dependency security posture workbench that inspects a site's TLS session 
 
 [Features](#features) · [Quick start](#quick-start) · [Deploy](#deploy-to-vercel) · [API](#api) · [Rules](#rules-and-scoring) · [Security](#security-model) · [Limitations](#limitations)
 
-</div>
-
-<!-- Add a screenshot here:  ![HeaderGuard-TLS report](docs/screenshot.png) -->
-
----
+## live demo. https://headerguard-tls.vercel.app
 
 ## Features
 
